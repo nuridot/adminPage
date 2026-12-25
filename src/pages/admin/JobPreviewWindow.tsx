@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { PageTextItem } from '@/api/types'
+import { ApiError } from '@/api/http/client'
 import { useJobPage, useSendJobToMyPage } from '@/api/queries'
-import { Loading, Pagination, queryFallback } from '@/components/ui'
+import { Empty, Loading, Pagination, queryFallback } from '@/components/ui'
 import { Modal } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
 import { useAuth } from '@/auth/AuthContext'
@@ -65,6 +66,16 @@ export function JobPreviewWindow() {
   /** 사본을 받을 계정. 비우면 지금 로그인한 계정으로 갑니다(명세 §send-to-mypage). */
   const [sendOpen, setSendOpen] = useState(false)
   const [targetLoginId, setTargetLoginId] = useState('')
+
+  if (page.error instanceof ApiError && page.error.code === 'JOB4001') {
+    return (
+      <WindowShell title="변환 결과 미리보기">
+        <Empty title="없는 작업입니다">
+          <p>존재하지 않거나 이미 파기되어 미리보기를 열 수 없는 작업입니다.</p>
+        </Empty>
+      </WindowShell>
+    )
+  }
 
   // 에러·중단(오프라인)을 로딩보다 먼저 봅니다 — 이유 없이 스켈레톤만 도는 걸 막습니다.
   const fallback = queryFallback(page, 6)

@@ -1,6 +1,7 @@
 import type { Api } from '../AdminApi'
 import type * as T from '../types'
 import { LoginFailure } from '../types'
+import { ApiError } from '../http/client'
 import { getStoredSession, setStoredSession } from '../http/session'
 import * as fx from './fixtures'
 
@@ -26,6 +27,8 @@ function notFound<V>(what: string): Promise<V> {
 /* 목업은 메모리 상태를 들고 있어서 등록·잠금 같은 조작이 화면에 반영됩니다. */
 const state = {
   jobs: structuredClone(fx.jobs),
+  jobDetails: structuredClone(fx.jobDetails),
+  purgeRecords: structuredClone(fx.purgeRecords),
   orgs: structuredClone(fx.adminOrgs),
   orgDetails: structuredClone(fx.orgDetails),
   coupons: structuredClone(fx.coupons),
@@ -117,12 +120,127 @@ export const mockApi: Api = {
       return delay({ since: new Date(Date.now() - 24 * 3_600_000).toISOString(), items })
     },
 
-    getJob: (jobId) => (fx.jobDetails[jobId] ? delay(fx.jobDetails[jobId]) : notFound('작업')),
+    getJob: (jobId) => (state.jobDetails[jobId] ? delay(state.jobDetails[jobId]) : notFound('작업')),
 
-    getJobPage: (jobId, pageNo) => delay({ ...fx.jobPage, jobId, pageNo }),
+    getJobPage: (jobId, pageNo) => {
+      const detail = state.jobDetails[jobId]
+      if (detail?.purgedAt) {
+        return Promise.reject(new ApiError(404, 'JOB4001', '없는 작업입니다'))
+      }
+      return delay({ ...fx.jobPage, jobId, pageNo })
+    },
 
     sendJobToMyPage: async () => {
       await delay(null)
+    },
+
+    purgeJob: (jobId, input) => {
+      const summary = state.jobs.find((j) => j.jobId === jobId)
+      const detail = state.jobDetails[jobId]
+      if (!summary && !detail) {
+        return Promise.reject(new ApiError(404, 'JOB4001', '없는 작업입니다'))
+      }
+      const currentStatus = detail?.status ?? summary?.status
+      if (currentStatus === 'PENDING' || currentStatus === 'IN_PROGRESS') {
+        return Promise.reject(
+          new ApiError(409, 'JOB4010', '변환 중인 작업은 삭제할 수 없습니다'),
+        )
+      }
+      if (detail?.purgedAt || summary?.purgedAt) {
+        return delay({
+          jobId,
+          recordId: detail?.purge?.recordId ?? 1,
+          reason: detail?.purge?.reason ?? input.reason,
+          status: 'COMPLETED',
+          s3Status: 'DONE',
+          deletedRowCount: 0,
+          s3DeletedObjects: 0,
+          alreadyPurged: true,
+        })
+      }
+      const ts = nowIso()
+      const recordId = state.purgeRecords.length + 20
+      const extMatch = /\.([^.]+)$/.exec(detail?.fileName ?? summary?.fileName ?? 'doc.pdf')
+      const purgedName = `(파기된 문서).${extMatch?.[1] ?? 'pdf'}`
+      if (summary) {
+        summary.purgedAt = ts
+        summary.fileName = purgedName
+      }
+      if (detail) {
+        detail.purgedAt = ts
+        detail.fileName = purgedName
+        detail.purge = {
+          recordId,
+          reason: input.reason,
+          requestedBy: getStoredSession()?.loginId ?? 'admin01',
+          requestedByLoginId: getStoredSession()?.loginId ?? 'admin01',
+          requestedAt: ts,
+          status: 'COMPLETED',
+          s3Status: 'DONE',
+          completedAt: ts,
+        }
+        detail.request.clientIp = null
+        detail.request.clientLocation = null
+        detail.request.clientOs = null
+        detail.request.clientBrowser = null
+        detail.request.clientUserAgent = null
+        for (const p of detail.pages) p.reasons = []
+      }
+      state.purgeRecords = [
+        {
+          id: recordId,
+          targetType: 'JOB',
+          targetId: jobId,
+          ownerUserId: null,
+          organizationId: null,
+          organizationName: detail?.request.orgName ?? summary?.orgName ?? null,
+          reason: input.reason,
+          method: 'DB 행 삭제 · 칸 비우기 + 저장소 객체 삭제',
+          requestedBy: getStoredSession()?.loginId ?? 'admin01',
+          requestedByLoginId: getStoredSession()?.loginId ?? 'admin01',
+          requestedAt: ts,
+          dbPurgedAt: ts,
+          deletedRowCount: 12,
+          s3Status: 'DONE',
+          s3DeletedObjects: 3,
+          s3Attempts: 1,
+          s3LastError: null,
+          s3CheckedAt: ts,
+          status: 'COMPLETED',
+          completedAt: ts,
+        },
+        ...state.purgeRecords,
+      ]
+      return delay({
+        jobId,
+        recordId,
+        reason: input.reason,
+        status: 'COMPLETED',
+        s3Status: 'DONE',
+        deletedRowCount: 12,
+        s3DeletedObjects: 3,
+        alreadyPurged: false,
+      })
+    },
+
+    getPurgeRecords: (params) => {
+      const items = state.purgeRecords.filter((rec) => {
+        if (params?.reason && rec.reason !== params.reason) return false
+        if (params?.s3Status && rec.s3Status !== params.s3Status) return false
+        if (params?.jobId && rec.targetId !== params.jobId) return false
+        if (params?.from && rec.requestedAt.slice(0, 10) < params.from) return false
+        if (params?.to && rec.requestedAt.slice(0, 10) > params.to) return false
+        return true
+      })
+      const size = params?.size ?? 50
+      const page = params?.page ?? 0
+      return delay({
+        items: items.slice(page * size, page * size + size),
+        page,
+        size,
+        totalElements: items.length,
+        totalPages: Math.max(1, Math.ceil(items.length / size)),
+      })
     },
 
     getOrgs: (month) => delay({ month: month ?? fx.THIS_MONTH, items: state.orgs }),
@@ -172,6 +290,47 @@ export const mockApi: Api = {
         if (patch.contractType) row.contractType = patch.contractType
       }
       return delay(detail)
+    },
+
+    setOrgOverseasTransfer: (orgId, patch) => {
+      const detail = state.orgDetails[orgId]
+      if (!detail) return notFound('기관')
+      const prev = detail.overseasRefusal ?? {
+        documentRefused: false,
+        documentRefusedAt: null,
+        analyticsRefused: false,
+        analyticsRefusedAt: null,
+      }
+      const next: T.OverseasRefusal = {
+        documentRefused: patch.documentRefused ?? prev.documentRefused,
+        documentRefusedAt:
+          patch.documentRefused === undefined
+            ? prev.documentRefusedAt
+            : patch.documentRefused
+              ? nowIso()
+              : null,
+        analyticsRefused: patch.analyticsRefused ?? prev.analyticsRefused,
+        analyticsRefusedAt:
+          patch.analyticsRefused === undefined
+            ? prev.analyticsRefusedAt
+            : patch.analyticsRefused
+              ? nowIso()
+              : null,
+      }
+      detail.overseasRefusal = next
+      const row = state.orgs.find((org) => org.orgId === orgId)
+      if (row) row.overseasRefusal = next
+      return delay(next)
+    },
+
+    exportOrgData: (orgId) => {
+      const detail = state.orgDetails[orgId]
+      if (!detail) return notFound('기관')
+      const today = new Date().toISOString().slice(0, 10)
+      return delay({
+        blob: new Blob(['mock zip'], { type: 'application/zip' }),
+        fileName: `nuridot-${detail.code}-${today}.zip`,
+      })
     },
 
     deleteOrg: async (orgId) => {
@@ -230,6 +389,41 @@ export const mockApi: Api = {
       await delay(null)
     },
 
+    setAccountOverseasTransfer: (loginId, patch) => {
+      const org = findOrgByAccount(loginId)
+      const account = org?.accounts.find((item) => item.loginId === loginId)
+      if (!account) return notFound('계정')
+      const prev = account.overseasRefusal ?? {
+        documentRefused: false,
+        documentRefusedAt: null,
+        analyticsRefused: false,
+        analyticsRefusedAt: null,
+      }
+      const next: T.OverseasRefusal = {
+        documentRefused: patch.documentRefused ?? prev.documentRefused,
+        documentRefusedAt:
+          patch.documentRefused === undefined
+            ? prev.documentRefusedAt
+            : patch.documentRefused
+              ? nowIso()
+              : null,
+        analyticsRefused: patch.analyticsRefused ?? prev.analyticsRefused,
+        analyticsRefusedAt:
+          patch.analyticsRefused === undefined
+            ? prev.analyticsRefusedAt
+            : patch.analyticsRefused
+              ? nowIso()
+              : null,
+      }
+      account.overseasRefusal = next
+      return delay({
+        loginId,
+        account: next,
+        effectiveDocument: Boolean(next.documentRefused || org?.overseasRefusal?.documentRefused),
+        effectiveAnalytics: Boolean(next.analyticsRefused || org?.overseasRefusal?.analyticsRefused),
+      })
+    },
+
     getCoupons: (orgId) => delay(state.coupons[orgId] ?? []),
 
     issueCoupon: (orgId, input) => {
@@ -255,6 +449,7 @@ export const mockApi: Api = {
       ),
 
     createOrder: (input) => {
+      const supplyAmountKrw = Math.floor((input.amountKrw * 100) / 110)
       const order: T.Order = {
         id: nextId('order'),
         organizationId: input.organizationId,
@@ -262,6 +457,8 @@ export const mockApi: Api = {
         orderDate: input.orderDate,
         description: input.description,
         amountKrw: input.amountKrw,
+        supplyAmountKrw,
+        vatAmountKrw: input.amountKrw - supplyAmountKrw,
         creditAmount: input.creditAmount ?? null,
         paidAt: null,
         invoiceStatus: 'PENDING',
@@ -285,6 +482,12 @@ export const mockApi: Api = {
       if (!order?.receiptFileName) return notFound<T.ReceiptLink>('증빙')
       // 목업에는 S3 가 없어 빈 PDF 를 만들어 넘깁니다.
       return delay({ fileName: order.receiptFileName, url: 'about:blank' })
+    },
+
+    getOrderQuote: (orderId) => {
+      const order = state.orders.find((item) => item.id === orderId)
+      if (!order?.quoteFileName) return notFound<T.ReceiptLink>('견적서')
+      return delay({ fileName: order.quoteFileName, url: 'about:blank' })
     },
 
     getInquiries: (params) => {

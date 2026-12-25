@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { JobStatusFilter, JobSummary } from '@/api/types'
 import { MONITORING_MAX_HOURS, MONITORING_REFETCH_MS, useJobs } from '@/api/queries'
 import { Badge, Card, DownloadIcon, Query } from '@/components/ui'
@@ -151,7 +152,7 @@ export function MonitoringPage() {
         job.totalPages,
         elapsedSec(job.startedAt, job.finishedAt) ?? '',
         job.costKrw === null ? '' : Math.round(job.costKrw),
-        jobStatusText(job),
+        job.purgedAt ? `${jobStatusText(job)} (파기됨)` : jobStatusText(job),
         dateTime(job.startedAt),
         dateTime(job.finishedAt),
       ]),
@@ -179,6 +180,9 @@ export function MonitoringPage() {
               </option>
             ))}
           </select>
+          <Link to="/admin/purge-records" className="btn">
+            파기 기록
+          </Link>
           <button type="button" className="btn" disabled={visible.length === 0} onClick={exportCsv}>
             <DownloadIcon />
             CSV 다운로드
@@ -328,6 +332,12 @@ export function MonitoringPage() {
                         </td>
                         <td>
                           <Badge tone={jobStatusTone(job)}>{jobStatusText(job)}</Badge>
+                          {job.purgedAt && (
+                            <>
+                              {' '}
+                              <Badge tone="muted">파기됨</Badge>
+                            </>
+                          )}
                         </td>
                         <td className="table__actions">
                           <button

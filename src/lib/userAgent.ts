@@ -34,15 +34,32 @@ function browserOf(ua: string): string | null {
   return null
 }
 
+/** "Windows 11" — 아무것도 못 알아내면 null */
+export function clientOsText(request: {
+  clientOs: string | null
+  clientUserAgent: string | null
+}): string | null {
+  const ua = request.clientUserAgent ?? ''
+  return request.clientOs ?? (ua ? osOf(ua) : null)
+}
+
+/** "Chrome 141" — 아무것도 못 알아내면 null */
+export function clientBrowserText(request: {
+  clientBrowser: string | null
+  clientUserAgent: string | null
+}): string | null {
+  const ua = request.clientUserAgent ?? ''
+  return request.clientBrowser ?? (ua ? browserOf(ua) : null)
+}
+
 /** "Windows 11 · Chrome 141" — 아무것도 못 알아내면 null */
 export function clientEnvironment(request: {
   clientOs: string | null
   clientBrowser: string | null
   clientUserAgent: string | null
 }): string | null {
-  const ua = request.clientUserAgent ?? ''
-  const os = request.clientOs ?? (ua ? osOf(ua) : null)
-  const browser = request.clientBrowser ?? (ua ? browserOf(ua) : null)
+  const os = clientOsText(request)
+  const browser = clientBrowserText(request)
   const parts = [os, browser].filter(Boolean)
   return parts.length > 0 ? parts.join(' · ') : null
 }

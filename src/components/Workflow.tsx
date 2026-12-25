@@ -6,6 +6,7 @@ import { operationMessage } from '@/api/backoffice/rules'
 import type { Json, Row } from '@/api/backoffice/types'
 import { ApiError } from '@/api/http/client'
 import { Modal } from '@/components/Modal'
+import { auditActionLabel, auditCategoryLabel } from '@/lib/format'
 import { number, timestamp } from './backoffice'
 
 export interface Field {
@@ -29,6 +30,7 @@ export interface Field {
   maxLength?: number
   options?: string[]
   optionLabels?: Record<string, string>
+  emptyLabel?: string
   fields?: Field[]
   hint?: string
 }
@@ -78,7 +80,9 @@ export function textOf(value: Json | undefined): string {
     ? '—'
     : typeof value === 'object'
       ? Array.isArray(value)
-        ? value.map(textOf).join(', ')
+        ? value.length
+          ? value.map(textOf).join(', ')
+          : '—'
         : textOf(value.name ?? value.loginId ?? value.id)
       : typeof value === 'boolean'
         ? value
@@ -87,7 +91,12 @@ export function textOf(value: Json | undefined): string {
         : String(value)
 }
 export function displayValue(key: string, value: Json | undefined): ReactNode {
+  if (key === 'actorLoginId' && value == null) return '알 수 없음'
   if (value == null) return '—'
+  if (key === 'supplyAmountKrw' && typeof value === 'number')
+    return `${number(value)}원 (부가세 별도)`
+  if (key === 'vatAmountKrw' && typeof value === 'number') return `${number(value)}원`
+  if (key === 'priceKrw' && typeof value === 'number') return `${number(value)}원 (부가세 포함)`
   if (typeof value === 'number') return number(value)
   if (typeof value === 'string' && /At$|occurredAt/.test(key) && !Number.isNaN(Date.parse(value)))
     return timestamp(value)
@@ -303,7 +312,10 @@ export function ActionDialog({ action, onClose }: { action: Action; onClose: () 
       }
       setSuccess(result ?? null)
       setUnknownResult(false)
-      await qc.invalidateQueries({ queryKey: ['backoffice'] })
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['backoffice'] }),
+        qc.invalidateQueries({ queryKey: ['admin'] }),
+      ])
       action.onSuccess?.(result)
     } catch (e) {
       if (
@@ -526,8 +538,17 @@ export const valueLabels: Record<string, string> = {
   CAPTURE: '차감 확정',
   ADJUST: '조정',
   EXPIRE: '만료',
+  ...auditCategoryLabel,
+  ...auditActionLabel,
 }
 export const labels: Record<string, string> = {
+  supplyAmountKrw: '공급가 (부가세 별도)',
+  vatAmountKrw: '부가세',
+  priceKrw: '요금제 금액 (부가세 포함)',
+  category: '갈래',
+  targetAccountLabel: '대상 계정',
+  clientIp: '접속 IP',
+  httpMethod: '요청 방식',
   orgId: '기관 ID',
   orgName: '기관',
   orderDate: '주문일',
@@ -844,7 +865,13 @@ export function Details({ value }: { value: Row }) {
             <div key={k}>
               <dt>{labels[k] ?? k}</dt>
               <dd>
-                {typeof v === 'string' && valueLabels[v] ? valueLabels[v] : displayValue(k, v)}
+                {k === 'action' && typeof v === 'string' && auditActionLabel[v]
+                  ? auditActionLabel[v]
+                  : k === 'category' && typeof v === 'string' && auditCategoryLabel[v]
+                    ? auditCategoryLabel[v]
+                    : typeof v === 'string' && valueLabels[v]
+                      ? valueLabels[v]
+                      : displayValue(k, v)}
               </dd>
             </div>
           ))}

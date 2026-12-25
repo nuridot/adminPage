@@ -38,6 +38,13 @@ const draftFields: Field[] = [
   { key: 'subject', label: '제목', required: true, maxLength: 500 },
   { key: 'bodyText', label: '메일 본문', type: 'textarea', required: true, maxLength: 100000 },
 ]
+function mailField(value: Json | undefined): string {
+  if (value == null) return '-'
+  if (Array.isArray(value)) return value.length ? value.map(mailField).join(', ') : '-'
+  const s = textOf(value)
+  return !s || s === '—' ? '-' : s
+}
+
 export function MailPage() {
   const { threadId } = useParams()
   const navigate = useNavigate()
@@ -181,8 +188,8 @@ export function MailPage() {
                         className={threadId === m.id ? 'active' : ''}
                         onClick={() => navigate(`/admin/mail/${encodeURIComponent(String(m.id))}`)}
                       >
-                        <strong>{textOf(m.subject)}</strong>
-                        <span>{textOf(m.counterpartEmail)}</span>
+                        <strong>{mailField(m.subject)}</strong>
+                        <span>{mailField(m.counterpartEmail)}</span>
                         <small>
                           {mailStatus[String(m.status)]} · {timestamp(m.lastMessageAt as string)}
                         </small>
@@ -210,7 +217,7 @@ export function MailPage() {
                   return (
                     <div className="bo-form">
                       <Panel
-                        title={textOf(thread.subject)}
+                        title={mailField(thread.subject)}
                         actions={
                           <span className="bo-badge">{mailStatus[String(thread.status)]}</span>
                         }
@@ -264,36 +271,51 @@ export function MailPage() {
                             상태 변경
                           </button>
                         </div>
-                        {rowsOf(d.messages).map((m) => (
-                          <article key={String(m.id)} className="bo-mail-message">
-                            <header>
-                              <strong>{textOf(m.fromName ?? m.fromAddress)}</strong>
-                              <small>{timestamp(m.sentAt as string)}</small>
-                            </header>
-                            <p className="bo-muted">
-                              {textOf(m.fromAddress)} → {textOf(m.toAddresses)}
-                              {m.ccAddresses && ` · 참조 ${textOf(m.ccAddresses)}`}
-                            </p>
-                            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                              {typeof m.bodyText === 'string'
-                                ? m.bodyText
-                                : '글 본문이 없습니다. HTML 본문은 안전을 위해 표시하지 않습니다.'}
-                            </p>
-                            <div className="bo-actions">
-                              {rowsOf(m.attachments).map((a) => (
-                                <button
-                                  key={String(a.id)}
-                                  disabled={!a.stored}
-                                  className="btn btn--sm"
-                                  onClick={() => void openAttachment(a.id)}
-                                >
-                                  {textOf(a.fileName)}
-                                  {!a.stored ? ' · 보관 안 됨' : ' ↓'}
-                                </button>
-                              ))}
-                            </div>
-                          </article>
-                        ))}
+                        {rowsOf(d.messages).map((m) => {
+                          const purgedMail =
+                            m.fromAddress == null &&
+                            m.fromName == null &&
+                            m.subject == null &&
+                            (m.toAddresses == null ||
+                              (Array.isArray(m.toAddresses) && m.toAddresses.length === 0)) &&
+                            m.bodyText == null &&
+                            m.bodyHtml == null
+                          return (
+                            <article key={String(m.id)} className="bo-mail-message">
+                              <header>
+                                <strong>{mailField(m.fromName ?? m.fromAddress)}</strong>
+                                <small>{timestamp(m.sentAt as string)}</small>
+                              </header>
+                              <p className="bo-muted">
+                                제목: {mailField(m.subject)} · {mailField(m.fromAddress)} →{' '}
+                                {mailField(m.toAddresses)}
+                                {m.ccAddresses &&
+                                  (!Array.isArray(m.ccAddresses) || m.ccAddresses.length > 0) &&
+                                  ` · 참조 ${mailField(m.ccAddresses)}`}
+                              </p>
+                              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                {typeof m.bodyText === 'string'
+                                  ? m.bodyText
+                                  : purgedMail
+                                    ? '(보유 기간이 지나 파기된 메일)'
+                                    : '글 본문이 없습니다. HTML 본문은 안전을 위해 표시하지 않습니다.'}
+                              </p>
+                              <div className="bo-actions">
+                                {rowsOf(m.attachments).map((a) => (
+                                  <button
+                                    key={String(a.id)}
+                                    disabled={!a.stored}
+                                    className="btn btn--sm"
+                                    onClick={() => void openAttachment(a.id)}
+                                  >
+                                    {textOf(a.fileName)}
+                                    {!a.stored ? ' · 보관 안 됨' : ' ↓'}
+                                  </button>
+                                ))}
+                              </div>
+                            </article>
+                          )
+                        })}
                         {downloadError && (
                           <p role="alert" className="error-box">
                             {downloadError}

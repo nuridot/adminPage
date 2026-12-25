@@ -1,4 +1,5 @@
 import type {
+  AccountOverseasRefusalResult,
   AdminOrgList,
   Coupon,
   CreateAccountInput,
@@ -28,14 +29,20 @@ import type {
   OrgOrderList,
   OrgRequest,
   OrgRequestType,
+  OverseasRefusal,
   Period,
   ProfitReport,
+  PurgeJobInput,
+  PurgeJobResult,
+  PurgeRecordList,
+  PurgeRecordQuery,
   ReceiptLink,
   Role,
   Session,
   StatsOverview,
   UpdateOrderInput,
   UpdateOrgInput,
+  UpdateOverseasRefusalInput,
   Workload,
 } from './types'
 import type { AccountStatus, Bucket } from './types'
@@ -81,6 +88,10 @@ export interface Api {
     getJobPage(jobId: string, pageNo: number): Promise<JobPageView>
     /** POST /api/admin/jobs/{jobId}/send-to-mypage — 대상은 ROLE_ADMIN 계정만 */
     sendJobToMyPage(jobId: string, targetLoginId?: string): Promise<void>
+    /** DELETE /api/admin/jobs/{jobId} — 작업 삭제(파기), 5분 내 TOTP 재인증 필요 */
+    purgeJob(jobId: string, input: PurgeJobInput): Promise<PurgeJobResult>
+    /** GET /api/admin/purge-records — 파기 기록 조회 */
+    getPurgeRecords(params?: PurgeRecordQuery): Promise<PurgeRecordList>
 
     /** GET /api/admin/orgs?month= */
     getOrgs(month?: string): Promise<AdminOrgList>
@@ -90,6 +101,10 @@ export interface Api {
     getOrg(orgId: string): Promise<OrgDetail>
     /** PATCH /api/admin/orgs/{orgId} */
     updateOrg(orgId: string, patch: UpdateOrgInput): Promise<OrgDetail>
+    /** PUT /api/admin/orgs/{orgId}/overseas-transfer */
+    setOrgOverseasTransfer(orgId: string, patch: UpdateOverseasRefusalInput): Promise<OverseasRefusal>
+    /** GET /api/admin/orgs/{orgId}/export — 기관 데이터 반환(ZIP), 5분 내 TOTP 재인증 필요 */
+    exportOrgData(orgId: string): Promise<{ blob: Blob; fileName: string | null }>
     /** DELETE /api/admin/orgs/{orgId} — 소프트 삭제. 소속 계정이 전부 잠깁니다. */
     deleteOrg(orgId: string): Promise<void>
 
@@ -103,6 +118,11 @@ export interface Api {
     setAccountStatus(loginId: string, status: AccountStatus): Promise<void>
     /** PATCH /api/admin/accounts/{loginId}/role */
     setAccountRole(loginId: string, role: Extract<Role, 'ROLE_ADMIN' | 'ROLE_USER'>): Promise<void>
+    /** PUT /api/admin/accounts/{loginId}/overseas-transfer */
+    setAccountOverseasTransfer(
+      loginId: string,
+      patch: UpdateOverseasRefusalInput,
+    ): Promise<AccountOverseasRefusalResult>
 
     /** GET /api/admin/orgs/{orgId}/coupons */
     getCoupons(orgId: string): Promise<Coupon[]>
@@ -117,6 +137,8 @@ export interface Api {
     updateOrder(orderId: string, patch: UpdateOrderInput): Promise<Order>
     /** GET /api/admin/orders/{orderId}/receipt — presigned 15분 */
     getOrderReceipt(orderId: string): Promise<ReceiptLink>
+    /** GET /api/admin/orders/{orderId}/quote — presigned 15분 */
+    getOrderQuote(orderId: string): Promise<ReceiptLink>
 
     /** GET /api/admin/inquiries?status=&type=&page=&size= — 목록(본문은 preview 100자) */
     getInquiries(params?: {

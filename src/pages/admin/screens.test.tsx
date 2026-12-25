@@ -7,6 +7,7 @@ import { OperationsPage } from './OperationsPage'
 import { CreditPage } from './CreditPage'
 import { MailPage } from './MailPage'
 import { OpsHomePage } from './OpsHomePage'
+import { PurgeRecordsPage } from './PurgeRecordsPage'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 afterEach(cleanup)
 
@@ -27,6 +28,7 @@ const cases = [
   ['/admin/datasets', '데이터셋 현황'],
   ['/admin/security', '보안 · 설정'],
   ['/admin/security?tab=audit', '보안 · 설정'],
+  ['/admin/purge-records', '파기 기록'],
   ['/admin/notifications', '운영 알림함'],
   ...Object.entries({
     overview: '종합 현황',
@@ -47,6 +49,7 @@ it.each(cases)('%s renders its API example without a runtime error', async (path
             <Route path="/admin/home" element={<OpsHomePage />} />
             <Route path="/admin/credit" element={<CreditPage />} />
             <Route path="/admin/mail" element={<MailPage />} />
+            <Route path="/admin/purge-records" element={<PurgeRecordsPage />} />
             <Route path="/admin/insights/:section" element={<InsightsPage />} />
             <Route path="/admin/*" element={<OperationsPage />} />
           </Routes>

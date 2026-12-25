@@ -33,6 +33,15 @@ function list<V>(value: unknown): V[] {
   return []
 }
 
+function normalizeOverseasRefusal(raw?: Partial<T.OverseasRefusal> | null): T.OverseasRefusal {
+  return {
+    documentRefused: Boolean(raw?.documentRefused),
+    documentRefusedAt: raw?.documentRefusedAt ?? null,
+    analyticsRefused: Boolean(raw?.analyticsRefused),
+    analyticsRefusedAt: raw?.analyticsRefusedAt ?? null,
+  }
+}
+
 const LOGIN_MESSAGE: Record<T.LoginFailureCode, string> = {
   AUTH4001: '아이디 또는 비밀번호가 올바르지 않습니다.',
   AUTH4004: '비활성화된 계정입니다. 세모점 담당자에게 문의해 주세요.',
@@ -153,16 +162,62 @@ export const httpApi: Api = {
         })
         .then(() => undefined),
 
+    purgeJob: (jobId, input) =>
+      http.delete<T.PurgeJobResult>(`/api/admin/jobs/${encodeURIComponent(jobId)}`, {
+        reason: input.reason,
+        ...(input.note ? { note: input.note } : {}),
+      }),
+
+    getPurgeRecords: (params) =>
+      http
+        .get<T.PurgeRecordList>('/api/admin/purge-records', {
+          from: params?.from,
+          to: params?.to,
+          reason: params?.reason,
+          s3Status: params?.s3Status,
+          jobId: params?.jobId,
+          page: params?.page,
+          size: params?.size,
+        })
+        .then((result) => ({
+          items: list<T.PurgeRecord>(result),
+          page: result?.page ?? 0,
+          size: result?.size ?? params?.size ?? 50,
+          totalElements: result?.totalElements ?? 0,
+          totalPages: result?.totalPages ?? 1,
+        })),
+
     getOrgs: (month) =>
       http.get<T.AdminOrgList>('/api/admin/orgs', { month }).then((result) => ({
         month: result?.month ?? '',
         items: list<T.AdminOrgRow>(result).map((org) => ({
           ...org,
           orgId: orgIdOf(org),
+          overseasRefusal: normalizeOverseasRefusal(org?.overseasRefusal),
           // 계정이 없는 기관이 배열 없이 올 수 있습니다 — 목록을 그리다 터지지 않게 맞춰 둡니다.
-          accounts: Array.isArray(org?.accounts) ? org.accounts : [],
+          accounts: Array.isArray(org?.accounts)
+            ? org.accounts.map((acc) => ({
+                ...acc,
+                overseasRefusal: normalizeOverseasRefusal(acc?.overseasRefusal),
+              }))
+            : [],
           subtotal: org?.subtotal ?? { accountCount: 0, monthCredits: 0, adminLastLoginAt: null },
         })),
+        personal: result?.personal
+          ? {
+              accounts: Array.isArray(result.personal.accounts)
+                ? result.personal.accounts.map((acc) => ({
+                    ...acc,
+                    overseasRefusal: normalizeOverseasRefusal(acc?.overseasRefusal),
+                  }))
+                : [],
+              subtotal: result.personal.subtotal ?? {
+                accountCount: 0,
+                monthCredits: 0,
+                adminLastLoginAt: null,
+              },
+            }
+          : undefined,
       })),
 
     createOrg: (input) => http.post<T.CreatedOrg>('/api/admin/orgs', input),
@@ -188,10 +243,22 @@ export const httpApi: Api = {
             result?.creditRemaining ?? (result?.creditAllocated ?? 0) - (result?.creditUsed ?? 0),
           receiptEmail: result?.receiptEmail ?? null,
           accountLoginIds: Array.isArray(result?.accountLoginIds) ? result.accountLoginIds : [],
+          overseasRefusal: normalizeOverseasRefusal(result?.overseasRefusal),
         })),
 
     updateOrg: (orgId, patch) =>
       http.patch<T.OrgDetail>(`/api/admin/orgs/${encodeURIComponent(orgId)}`, patch),
+
+    setOrgOverseasTransfer: (orgId, patch) =>
+      http
+        .put<T.OverseasRefusal>(
+          `/api/admin/orgs/${encodeURIComponent(orgId)}/overseas-transfer`,
+          patch,
+        )
+        .then(normalizeOverseasRefusal),
+
+    exportOrgData: (orgId) =>
+      http.blob(`/api/admin/orgs/${encodeURIComponent(orgId)}/export`),
 
     deleteOrg: (orgId) =>
       http.delete<unknown>(`/api/admin/orgs/${encodeURIComponent(orgId)}`).then(() => undefined),
@@ -221,6 +288,19 @@ export const httpApi: Api = {
         .patch<unknown>(`/api/admin/accounts/${encodeURIComponent(loginId)}/role`, { role })
         .then(() => undefined),
 
+    setAccountOverseasTransfer: (loginId, patch) =>
+      http
+        .put<T.AccountOverseasRefusalResult>(
+          `/api/admin/accounts/${encodeURIComponent(loginId)}/overseas-transfer`,
+          patch,
+        )
+        .then((result) => ({
+          loginId: result?.loginId ?? loginId,
+          account: normalizeOverseasRefusal(result?.account),
+          effectiveDocument: Boolean(result?.effectiveDocument),
+          effectiveAnalytics: Boolean(result?.effectiveAnalytics),
+        })),
+
     getCoupons: (orgId) =>
       http
         .get<unknown>(`/api/admin/orgs/${encodeURIComponent(orgId)}/coupons`)
@@ -241,6 +321,9 @@ export const httpApi: Api = {
 
     getOrderReceipt: (orderId) =>
       http.get<T.ReceiptLink>(`/api/admin/orders/${encodeURIComponent(orderId)}/receipt`),
+
+    getOrderQuote: (orderId) =>
+      http.get<T.ReceiptLink>(`/api/admin/orders/${encodeURIComponent(orderId)}/quote`),
 
     getInquiries: (params) =>
       http
@@ -268,7 +351,7 @@ export const httpApi: Api = {
         .get<T.InquiryDetail>(`/api/admin/inquiries/${encodeURIComponent(inquiryId)}`)
         .then((result) => ({
           ...result,
-          message: result?.message ?? '',
+          message: result?.message ?? null,
           inlineImages: Array.isArray(result?.inlineImages) ? result.inlineImages : [],
           attachments: Array.isArray(result?.attachments) ? result.attachments : [],
         })),

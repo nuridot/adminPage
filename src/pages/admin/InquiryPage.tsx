@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Inquiry, InquiryDetail, InquiryFile, InquiryStatus, InquiryType } from '@/api/types'
 import { useInquiries, useInquiry, useSetInquiryStatus } from '@/api/queries'
-import { Badge, Card, Pagination, Query, queryFallback } from '@/components/ui'
+import { Badge, Card, Def, Defs, Pagination, Query, queryFallback } from '@/components/ui'
 import { Modal } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
 import {
@@ -42,12 +42,22 @@ function sender(inquiry: Inquiry | InquiryDetail) {
     )
   }
 
-  const name = inquiry.type === 'EMAIL' ? null : inquiry.subject
+  if (inquiry.loginId) {
+    return <>{inquiry.loginId}</>
+  }
+
+  const detail = inquiry as Partial<InquiryDetail>
+  const name =
+    detail.senderName ?? (inquiry.type === 'EMAIL' ? null : inquiry.subject) ?? detail.senderOrgName
   const email = inquiry.senderEmail
+
+  if (!name && !email) {
+    return <span>-</span>
+  }
 
   return (
     <>
-      {name ?? email ?? '미가입'}
+      {name ?? email}
       {name && email && <span className="muted"> · {email}</span>}
       <span className="muted"> 미가입</span>
     </>
@@ -247,10 +257,25 @@ function InquiryModal({ inquiryId, onClose }: { inquiryId: string | null; onClos
 
       {!fallback && inquiry && (
         <>
-          <div className="notice-box">
+          <Defs>
+            <Def label="보낸 사람">
+              {inquiry.senderEmail ?? inquiry.loginId ?? '-'}
+            </Def>
+            <Def label="제목">{inquiry.subject ?? '-'}</Def>
+            <Def label="이름">{inquiry.senderName ?? '-'}</Def>
+            <Def label="기관명">{inquiry.orgName ?? inquiry.senderOrgName ?? '-'}</Def>
+            <Def label="전화">{inquiry.senderPhone ?? '-'}</Def>
+            <Def label="첨부">
+              {inquiry.attachments.length + inquiry.inlineImages.length > 0
+                ? `${inquiry.attachments.length + inquiry.inlineImages.length}개`
+                : '-'}
+            </Def>
+          </Defs>
+
+          <div className="notice-box" style={{ marginTop: 12 }}>
             <div style={{ marginBottom: 6 }}>
-              {sender(inquiry)} · {shortDateTime(inquiry.createdAt)} ·{' '}
-              {inquiryTypeLabel[inquiry.type]} · {inquiryStatusLabel[inquiry.status]}
+              {shortDateTime(inquiry.createdAt)} · {inquiryTypeLabel[inquiry.type]} ·{' '}
+              {inquiryStatusLabel[inquiry.status]}
             </div>
             {/*
               메일 본문은 HTML 원문으로 올 수 있습니다(명세 §문의).
@@ -266,7 +291,14 @@ function InquiryModal({ inquiryId, onClose }: { inquiryId: string | null; onClos
                 overflowY: 'auto',
               }}
             >
-              {htmlToText(inquiry.message) || '본문이 없습니다.'}
+              {htmlToText(inquiry.message ?? '') ||
+                (!inquiry.senderEmail &&
+                !inquiry.subject &&
+                !inquiry.senderName &&
+                !inquiry.senderOrgName &&
+                !inquiry.senderPhone
+                  ? '(보유 기간이 지나 파기된 문의)'
+                  : '본문이 없습니다.')}
             </div>
           </div>
 

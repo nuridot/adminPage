@@ -20,6 +20,7 @@ const operations = [
   ['datasets', '데이터셋 현황', '▥'],
   ['security', '보안 · 설정', '◇'],
   ['monitoring', '작업 모니터링', '◷'],
+  ['purge-records', '파기 기록', '⌫'],
   ['stats', '원가 · 통계', '▨'],
   ['inquiries', '문의', '?'],
   ['notices', '공지', '○'],
