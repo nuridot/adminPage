@@ -421,6 +421,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
     name: '한국점자도서관',
     code: 'kblib',
     contractType: 'BASIC',
+    overseasRefusal: {
+      documentRefused: false,
+      documentRefusedAt: null,
+      analyticsRefused: false,
+      analyticsRefusedAt: null,
+    },
     accounts: [
       {
         loginId: 'kblib01',
@@ -429,6 +435,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
         status: 'ACTIVE',
         lastLoginAt: at(0, 9, 12),
         monthCredits: 820,
+        overseasRefusal: {
+          documentRefused: false,
+          documentRefusedAt: null,
+          analyticsRefused: false,
+          analyticsRefusedAt: null,
+        },
       },
       {
         loginId: 'kblib02',
@@ -437,6 +449,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
         status: 'ACTIVE',
         lastLoginAt: at(1, 14, 5),
         monthCredits: 1_140,
+        overseasRefusal: {
+          documentRefused: false,
+          documentRefusedAt: null,
+          analyticsRefused: false,
+          analyticsRefusedAt: null,
+        },
       },
     ],
     subtotal: { accountCount: 2, monthCredits: 1_960, adminLastLoginAt: at(0, 9, 12) },
@@ -446,6 +464,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
     name: '서울맹학교',
     code: 'snsb',
     contractType: 'STANDARD',
+    overseasRefusal: {
+      documentRefused: true,
+      documentRefusedAt: at(5, 11, 0),
+      analyticsRefused: false,
+      analyticsRefusedAt: null,
+    },
     accounts: [
       {
         loginId: 'snsb01',
@@ -454,6 +478,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
         status: 'ACTIVE',
         lastLoginAt: at(0, 11, 40),
         monthCredits: 1_870,
+        overseasRefusal: {
+          documentRefused: false,
+          documentRefusedAt: null,
+          analyticsRefused: false,
+          analyticsRefusedAt: null,
+        },
       },
     ],
     subtotal: { accountCount: 1, monthCredits: 1_870, adminLastLoginAt: at(0, 11, 40) },
@@ -463,6 +493,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
     name: 'OO출판사',
     code: 'oopub',
     contractType: 'COUPON',
+    overseasRefusal: {
+      documentRefused: false,
+      documentRefusedAt: null,
+      analyticsRefused: false,
+      analyticsRefusedAt: null,
+    },
     accounts: [
       {
         loginId: 'oopub01',
@@ -471,6 +507,12 @@ export const adminOrgs: T.AdminOrgRow[] = [
         status: 'INACTIVE',
         lastLoginAt: at(28, 15, 10),
         monthCredits: 0,
+        overseasRefusal: {
+          documentRefused: false,
+          documentRefusedAt: null,
+          analyticsRefused: false,
+          analyticsRefusedAt: null,
+        },
       },
     ],
     subtotal: { accountCount: 1, monthCredits: 0, adminLastLoginAt: at(28, 15, 10) },
@@ -492,6 +534,12 @@ export const orgDetails: Record<string, T.OrgDetail> = {
     creditRemaining: 8_040,
     receiptEmail: 'account@kblib.or.kr',
     accountLoginIds: ['kblib01', 'kblib02'],
+    overseasRefusal: {
+      documentRefused: false,
+      documentRefusedAt: null,
+      analyticsRefused: false,
+      analyticsRefusedAt: null,
+    },
   },
   'org-snsb': {
     orgId: 'org-snsb',
@@ -505,6 +553,12 @@ export const orgDetails: Record<string, T.OrgDetail> = {
     creditRemaining: 4_130,
     receiptEmail: null,
     accountLoginIds: ['snsb01'],
+    overseasRefusal: {
+      documentRefused: true,
+      documentRefusedAt: at(5, 11, 0),
+      analyticsRefused: false,
+      analyticsRefusedAt: null,
+    },
   },
   'org-pub': {
     orgId: 'org-pub',
@@ -518,6 +572,12 @@ export const orgDetails: Record<string, T.OrgDetail> = {
     creditRemaining: 0,
     receiptEmail: null,
     accountLoginIds: ['oopub01'],
+    overseasRefusal: {
+      documentRefused: false,
+      documentRefusedAt: null,
+      analyticsRefused: false,
+      analyticsRefusedAt: null,
+    },
   },
 }
 
@@ -557,6 +617,8 @@ export const orders: T.Order[] = [
     orderDate: '2026-02-24',
     description: '연간 계약 · 10,000 크레딧',
     amountKrw: 2_400_000,
+    supplyAmountKrw: 2_181_818,
+    vatAmountKrw: 218_182,
     creditAmount: 10_000,
     paidAt: '2026-03-02',
     invoiceStatus: 'ISSUED',
@@ -569,10 +631,13 @@ export const orders: T.Order[] = [
     orderDate: '2026-06-02',
     description: '크레딧 추가 · 3,000',
     amountKrw: 780_000,
+    supplyAmountKrw: 709_090,
+    vatAmountKrw: 70_910,
     creditAmount: 3_000,
     paidAt: null,
     invoiceStatus: 'PENDING',
     receiptFileName: null,
+    quoteFileName: '견적서_20260602.pdf',
   },
   {
     id: 'order-3',
@@ -581,10 +646,59 @@ export const orders: T.Order[] = [
     orderDate: '2026-03-02',
     description: '연간 계약 · 6,000 크레딧',
     amountKrw: 1_440_000,
+    supplyAmountKrw: 1_309_090,
+    vatAmountKrw: 130_910,
     creditAmount: 6_000,
     paidAt: '2026-03-05',
     invoiceStatus: 'ISSUED',
     receiptFileName: null,
+  },
+]
+
+export const purgeRecords: T.PurgeRecord[] = [
+  {
+    id: 12,
+    targetType: 'JOB',
+    targetId: 'job-4000',
+    ownerUserId: '3f1c2b7e-8a4d-4c1e-9b2a-5d6e7f8a9b0c',
+    organizationId: 'org-kblib',
+    organizationName: '한국점자도서관',
+    reason: 'DELETE_REQUEST',
+    method: 'DB 행 삭제 · 칸 비우기 + 저장소 객체 삭제',
+    requestedBy: 'admin-1',
+    requestedByLoginId: 'admin01',
+    requestedAt: at(1, 14, 30),
+    dbPurgedAt: at(1, 14, 30, 1),
+    deletedRowCount: 48,
+    s3Status: 'DONE',
+    s3DeletedObjects: 7,
+    s3Attempts: 1,
+    s3LastError: null,
+    s3CheckedAt: at(1, 14, 30, 2),
+    status: 'COMPLETED',
+    completedAt: at(1, 14, 30, 2),
+  },
+  {
+    id: 11,
+    targetType: 'JOB',
+    targetId: 'job-3998',
+    ownerUserId: '3f1c2b7e-8a4d-4c1e-9b2a-5d6e7f8a9b0c',
+    organizationId: 'org-snsb',
+    organizationName: '서울맹학교',
+    reason: 'ADMIN',
+    method: 'DB 행 삭제 · 칸 비우기 + 저장소 객체 삭제',
+    requestedBy: 'admin-1',
+    requestedByLoginId: 'admin01',
+    requestedAt: at(2, 10, 15),
+    dbPurgedAt: at(2, 10, 15, 1),
+    deletedRowCount: 16,
+    s3Status: 'FAILED',
+    s3DeletedObjects: 0,
+    s3Attempts: 3,
+    s3LastError: 'AccessDenied: s3DeleteObject timeout',
+    s3CheckedAt: at(2, 10, 20),
+    status: 'DB_DONE',
+    completedAt: null,
   },
 ]
 

@@ -192,6 +192,10 @@ export interface JobSummary {
   costUncertain: boolean
   startedAt: string | null
   finishedAt: string | null
+  accountLabel?: string | null
+  signupChannel?: string | null
+  /** 파기된 작업이면 KST 시각, 아니면 null */
+  purgedAt?: string | null
 }
 
 export interface JobList {
@@ -223,11 +227,106 @@ export interface JobPageResult {
   reasons: string[]
 }
 
+/** 파기 사유 */
+export type PurgeReason =
+  | 'DELETE_REQUEST'
+  | 'ADMIN'
+  | 'WITHDRAWAL'
+  | 'CONTRACT_END'
+  | 'RETENTION'
+
+/** 수동 작업 삭제(파기) 요청 사유 */
+export type ManualPurgeReason = 'DELETE_REQUEST' | 'ADMIN'
+
+/** 저장소(S3) 파기 상태 */
+export type PurgeS3Status = 'PENDING' | 'DONE' | 'DEFERRED_SHARED' | 'FAILED'
+
+/** 파기 대상 종류 */
+export type PurgeTargetType =
+  | 'JOB'
+  | 'INQUIRY'
+  | 'JOB_CLIENT_INFO'
+  | 'BOARD_POST'
+  | 'USER_CONSENT'
+  | 'MAIL_THREAD'
+  | 'MAIL_OUTBOUND'
+
+export interface JobPurgeSummary {
+  recordId: number
+  reason: PurgeReason | string
+  requestedBy: string | null
+  requestedByLoginId: string | null
+  requestedAt: string | null
+  status: 'DB_DONE' | 'COMPLETED' | string
+  s3Status: PurgeS3Status | string
+  completedAt: string | null
+}
+
+export interface PurgeJobInput {
+  reason: ManualPurgeReason
+  note?: string
+}
+
+export interface PurgeJobResult {
+  jobId: string
+  recordId: number
+  reason: PurgeReason | string
+  status: string
+  s3Status: PurgeS3Status | string
+  deletedRowCount: number
+  s3DeletedObjects: number
+  alreadyPurged: boolean
+}
+
+export interface PurgeRecord {
+  id: number
+  targetType: PurgeTargetType | string
+  targetId: string
+  ownerUserId: string | null
+  organizationId: string | null
+  organizationName: string | null
+  reason: PurgeReason | string
+  method: string | null
+  requestedBy: string | null
+  requestedByLoginId: string | null
+  requestedAt: string
+  dbPurgedAt: string | null
+  deletedRowCount: number | null
+  rowCounts?: Record<string, number> | null
+  s3Status: PurgeS3Status | string
+  s3DeletedObjects: number | null
+  s3Attempts: number
+  s3LastError: string | null
+  s3CheckedAt: string | null
+  status: string
+  completedAt: string | null
+}
+
+export interface PurgeRecordList {
+  items: PurgeRecord[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface PurgeRecordQuery {
+  from?: string
+  to?: string
+  reason?: PurgeReason
+  s3Status?: PurgeS3Status
+  jobId?: string
+  page?: number
+  size?: number
+}
+
 export interface JobDetail {
   jobId: string
   fileName: string
   mode: ConvertMode | null
   status: JobStatus
+  purgedAt?: string | null
+  purge?: JobPurgeSummary | null
   request: {
     loginId: string
     alias: string | null
@@ -243,6 +342,8 @@ export interface JobDetail {
     clientOs: string | null
     clientBrowser: string | null
     clientUserAgent: string | null
+    accountLabel?: string | null
+    signupChannel?: string | null
   }
   processing: {
     totalPages: number
@@ -303,6 +404,27 @@ export interface JobPageView {
 /* ─────────────────── T1-6 · 기관 · 계정 ─────────────────── */
 /* GET /api/admin/orgs?month=YYYY-MM */
 
+/** 국외 이전 거부 설정 상태 (기관 / 계정) */
+export interface OverseasRefusal {
+  documentRefused: boolean
+  documentRefusedAt: string | null
+  analyticsRefused: boolean
+  analyticsRefusedAt: string | null
+}
+
+/** PUT /api/admin/orgs/{orgId}/overseas-transfer · PUT /api/admin/accounts/{loginId}/overseas-transfer */
+export interface UpdateOverseasRefusalInput {
+  documentRefused?: boolean
+  analyticsRefused?: boolean
+}
+
+export interface AccountOverseasRefusalResult {
+  loginId: string
+  account: OverseasRefusal
+  effectiveDocument: boolean
+  effectiveAnalytics: boolean
+}
+
 export interface AdminAccountRow {
   loginId: string
   alias: string | null
@@ -311,6 +433,10 @@ export interface AdminAccountRow {
   lastLoginAt: string | null
   /** 해당 월 사용 크레딧 */
   monthCredits: number
+  accountLabel?: string | null
+  signupChannel?: string | null
+  passwordLogin?: boolean
+  overseasRefusal?: OverseasRefusal
 }
 
 export interface AdminOrgRow {
@@ -318,6 +444,7 @@ export interface AdminOrgRow {
   name: string
   code: string
   contractType: ContractTypeValue
+  overseasRefusal?: OverseasRefusal
   accounts: AdminAccountRow[]
   subtotal: {
     accountCount: number
@@ -327,9 +454,19 @@ export interface AdminOrgRow {
   }
 }
 
+export interface AdminPersonalSection {
+  accounts: AdminAccountRow[]
+  subtotal: {
+    accountCount: number
+    monthCredits: number
+    adminLastLoginAt: string | null
+  }
+}
+
 export interface AdminOrgList {
   month: string
   items: AdminOrgRow[]
+  personal?: AdminPersonalSection
 }
 
 /** POST /api/admin/orgs */
@@ -380,6 +517,7 @@ export interface OrgDetail {
    * (2026-08-20 실제 응답 확인: accountLoginIds)
    */
   accountLoginIds: string[]
+  overseasRefusal?: OverseasRefusal
 }
 
 export interface UpdateOrgInput {
@@ -422,13 +560,21 @@ export interface Order {
   orgName: string | null
   orderDate: string
   description: string
+  /** 합계 (부가세 포함) */
   amountKrw: Won
+  /** 공급가 (부가세 별도) */
+  supplyAmountKrw?: Won
+  /** 부가세 */
+  vatAmountKrw?: Won
   creditAmount: number | null
   /** 입금 확인일. null 이면 미납 */
   paidAt: string | null
   invoiceStatus: InvoiceStatus
   /** 증빙 파일명. null 이면 미첨부 */
   receiptFileName: string | null
+  /** 견적서 파일명. null 이면 미첨부 */
+  quoteFileName?: string | null
+  requestId?: string | null
   createdAt?: string
 }
 
@@ -518,14 +664,23 @@ export interface InquiryDetail {
   loginId: string | null
   senderEmail: string | null
   subject: string | null
-  /** 본문 전문 (최대 10,000자) */
-  message: string
+  /** 본문 전문 (최대 10,000자, 보유 기간 경과 시 파기 안내 문구 또는 null) */
+  message: string | null
   createdAt: string
   statusChangedAt: string | null
   /** 메일 본문에 박힌 이미지 — 본문 아래에 바로 그립니다. */
   inlineImages: InquiryFile[]
   /** 파일 첨부 */
   attachments: InquiryFile[]
+  senderName?: string | null
+  senderOrgName?: string | null
+  senderPhone?: string | null
+  requestDetails?: unknown
+  monthlyPages?: number | null
+  channel?: string | null
+  officialMailThreadId?: string | null
+  accountLabel?: string | null
+  signupChannel?: string | null
 }
 
 /* ─────────────────── T1-10 · 공지 ─────────────────── */

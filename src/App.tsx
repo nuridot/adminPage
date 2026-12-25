@@ -26,6 +26,7 @@ import { InsightsPage } from '@/pages/admin/InsightsPage'
 import { CreditPage } from '@/pages/admin/CreditPage'
 import { MailPage } from '@/pages/admin/MailPage'
 import { OperationsPage } from '@/pages/admin/OperationsPage'
+import { PurgeRecordsPage } from '@/pages/admin/PurgeRecordsPage'
 
 import { OrgManagePage } from '@/pages/org/OrgManagePage'
 import { OrgAccountDetailWindow } from '@/pages/org/OrgAccountDetailWindow'
@@ -82,6 +83,7 @@ export function App() {
                     <Route path="stats" element={<StatsPage />} />
                     <Route path="stats/detail" element={<StatsDetailPage />} />
                     <Route path="monitoring" element={<MonitoringPage />} />
+                    <Route path="purge-records" element={<PurgeRecordsPage />} />
                     <Route path="orgs" element={<OrgAccountPage />} />
                     <Route path="inquiries" element={<InquiryPage />} />
                     <Route path="notices" element={<NoticePage />} />

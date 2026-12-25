@@ -5,6 +5,7 @@ import { backoffice } from '@/api/backoffice/client'
 import type { OpsHome } from '@/api/backoffice/types'
 import { Query } from '@/components/ui'
 import { Metric, money, number, PageHeading, Panel, timestamp } from '@/components/backoffice'
+import { auditActionLabel } from '@/lib/format'
 
 export function opsTarget(link: string) {
   if (link.startsWith('/contracts/'))
@@ -150,9 +151,9 @@ export function OpsHomePage() {
                   {d.recentActivities.map((a, i) => (
                     <li key={i}>
                       <time>{timestamp(a.occurredAt)}</time>
-                      <strong>{a.action.replace(/_/g, ' ')}</strong>
+                      <strong>{auditActionLabel[a.action] ?? a.action.replace(/_/g, ' ')}</strong>
                       <small>
-                        {a.actorLoginId} · {a.success ? '완료' : '실패'}
+                        {a.actorLoginId ?? '알 수 없음'} · {a.success ? '완료' : '실패'}
                       </small>
                     </li>
                   ))}

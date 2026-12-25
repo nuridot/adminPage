@@ -15,8 +15,11 @@ import type {
   JobStatusFilter,
   OrgRequestType,
   Period,
+  PurgeJobInput,
+  PurgeRecordQuery,
   UpdateOrderInput,
   UpdateOrgInput,
+  UpdateOverseasRefusalInput,
 } from './types'
 
 /** 쿼리 키는 한곳에 모아둡니다. 무효화(invalidate) 범위를 실수 없이 잡기 위해서입니다. */
@@ -29,8 +32,11 @@ export const qk = {
   profitability: (month: string) => ['admin', 'stats', 'profitability', month] as const,
 
   jobs: (status: JobStatusFilter, hours: number) => ['admin', 'jobs', status, hours] as const,
+  jobsAll: ['admin', 'jobs'] as const,
   job: (jobId: string) => ['admin', 'job', jobId] as const,
   jobPage: (jobId: string, pageNo: number) => ['admin', 'job', jobId, 'page', pageNo] as const,
+  purgeRecordsAll: ['admin', 'purge-records'] as const,
+  purgeRecords: (params: PurgeRecordQuery) => ['admin', 'purge-records', params] as const,
 
   orgs: (month: string | undefined) => ['admin', 'orgs', month ?? 'current'] as const,
   orgsAll: ['admin', 'orgs'] as const,
@@ -128,6 +134,24 @@ export const useSendJobToMyPage = () =>
       api.admin.sendJobToMyPage(input.jobId, input.targetLoginId),
   })
 
+export const usePurgeJob = (jobId: string) => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: PurgeJobInput) => api.admin.purgeJob(jobId, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.job(jobId) })
+      qc.invalidateQueries({ queryKey: qk.jobsAll })
+      qc.invalidateQueries({ queryKey: qk.purgeRecordsAll })
+    },
+  })
+}
+
+export const usePurgeRecords = (params: PurgeRecordQuery) =>
+  useQuery({
+    queryKey: qk.purgeRecords(params),
+    queryFn: () => api.admin.getPurgeRecords(params),
+  })
+
 /* ── T1-6 ── */
 export const useOrgs = (month?: string) =>
   useQuery({ queryKey: qk.orgs(month), queryFn: () => api.admin.getOrgs(month) })
@@ -207,6 +231,34 @@ export const useUpdateOrg = (orgId: string) => {
     },
   })
 }
+
+export const useSetOrgOverseasTransfer = (orgId: string) => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: UpdateOverseasRefusalInput) =>
+      api.admin.setOrgOverseasTransfer(orgId, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.org(orgId) })
+      qc.invalidateQueries({ queryKey: qk.orgsAll })
+    },
+  })
+}
+
+export const useSetAccountOverseasTransfer = (loginId: string) => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: UpdateOverseasRefusalInput) =>
+      api.admin.setAccountOverseasTransfer(loginId, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.orgsAll })
+    },
+  })
+}
+
+export const useExportOrgData = (orgId: string) =>
+  useMutation({
+    mutationFn: () => api.admin.exportOrgData(orgId),
+  })
 
 export const useCoupons = (orgId: string) =>
   useQuery({ queryKey: qk.coupons(orgId), queryFn: () => api.admin.getCoupons(orgId) })

@@ -20,6 +20,7 @@ import {
 } from '@/components/Workflow'
 import { PageHeading, Panel } from '@/components/backoffice'
 import { Pagination, Query } from '@/components/ui'
+import { auditActionLabel, auditCategoryLabel } from '@/lib/format'
 import { opsTarget } from './OpsHomePage'
 
 interface Tab {
@@ -69,7 +70,7 @@ const modules: Record<string, Module> = {
           'orderDate',
           'orgName',
           'description',
-          'amountKrw',
+          'supplyAmountKrw',
           'creditAmount',
           'paidAt',
           'invoiceStatus',
@@ -318,6 +319,14 @@ const modules: Record<string, Module> = {
         filters: [
           { key: 'from', label: '시작일 (KST)', type: 'date' },
           { key: 'to', label: '종료일 (KST)', type: 'date' },
+          {
+            key: 'category',
+            label: '갈래',
+            type: 'select',
+            emptyLabel: '기본 (열람 제외)',
+            options: ['WRITE', 'VIEW', 'LOGIN', 'ORG_ADMIN', 'ALL'],
+            optionLabels: auditCategoryLabel,
+          },
           { key: 'actor', label: '처리자' },
           { key: 'targetType', label: '대상 종류' },
           { key: 'action', label: '작업 종류' },
@@ -809,7 +818,10 @@ function detailActions(module: string, tab: string, raw: Row): Action[] {
               'POST',
               '/api/admin/sales/opportunities/{opportunityId}/quotes',
               { opportunityId: id },
-              { required: ['amountKrw', 'monthlyFeeKrw'] },
+              {
+                required: ['amountKrw', 'monthlyFeeKrw'],
+                hint: '견적 금액은 공급가(부가세 별도) 기준으로 입력합니다.',
+              },
             ),
             action(
               '계약 연결',
@@ -1290,10 +1302,10 @@ function ModuleScreen({
                 value={String(filters[f.key] ?? '')}
                 onChange={(e) => setFilters({ ...filters, [f.key]: e.target.value })}
               >
-                <option value="">전체</option>
+                <option value="">{f.emptyLabel ?? '전체'}</option>
                 {f.options?.map((o) => (
                   <option key={o} value={o}>
-                    {valueLabels[o] ?? o}
+                    {f.optionLabels?.[o] ?? valueLabels[o] ?? o}
                   </option>
                 ))}
               </select>
@@ -1352,9 +1364,30 @@ function ModuleScreen({
                       <tr key={String(r[tab.rowId ?? 'id'] ?? i)}>
                         {tab.columns.map((c) => (
                           <td key={c}>
-                            {typeof r[c] === 'string' && valueLabels[String(r[c])]
-                              ? valueLabels[String(r[c])]
-                              : displayValue(c, r[c])}
+                            {moduleKey === 'orders' && c === 'supplyAmountKrw' ? (
+                              <div>
+                                {displayValue(
+                                  'supplyAmountKrw',
+                                  r.supplyAmountKrw ?? r.amountKrw,
+                                )}
+                                {r.vatAmountKrw != null && (
+                                  <small style={{ display: 'block', color: '#62738b' }}>
+                                    부가세 {displayValue('vatAmountKrw', r.vatAmountKrw)} · 합계{' '}
+                                    {displayValue('vatAmountKrw', r.amountKrw)}
+                                  </small>
+                                )}
+                              </div>
+                            ) : tab.key === 'audit' && c === 'actorLoginId' && r[c] == null ? (
+                              '알 수 없음'
+                            ) : c === 'action' &&
+                              typeof r[c] === 'string' &&
+                              auditActionLabel[String(r[c])] ? (
+                              auditActionLabel[String(r[c])]
+                            ) : typeof r[c] === 'string' && valueLabels[String(r[c])] ? (
+                              valueLabels[String(r[c])]
+                            ) : (
+                              displayValue(c, r[c])
+                            )}
                           </td>
                         ))}
                         <td>

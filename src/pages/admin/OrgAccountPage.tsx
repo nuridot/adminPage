@@ -1,11 +1,62 @@
 import { Fragment, useState } from 'react'
-import type { AdminOrgRow, ContractType, IssuedCredential } from '@/api/types'
+import type { AdminOrgRow, ContractType, IssuedCredential, OverseasRefusal } from '@/api/types'
 import { useAdminAccountAction, useCreateAccounts, useCreateOrg, useOrgs } from '@/api/queries'
 import { Badge, Card, Query } from '@/components/ui'
 import { ConfirmModal, Modal } from '@/components/Modal'
 import { useToast } from '@/components/Toast'
-import { CONTRACT_TYPES, accountStatusLabel, contractTypeLabel, lastLogin, number } from '@/lib/format'
+import {
+  CONTRACT_TYPES,
+  accountStatusLabel,
+  contractTypeLabel,
+  dateTime,
+  lastLogin,
+  number,
+} from '@/lib/format'
 import { openWindow } from '@/lib/openWindow'
+
+function OverseasBadges({
+  refusal,
+  orgRefusal,
+}: {
+  refusal?: OverseasRefusal
+  orgRefusal?: OverseasRefusal
+}) {
+  const docOwn = Boolean(refusal?.documentRefused)
+  const anaOwn = Boolean(refusal?.analyticsRefused)
+  const docEffective = Boolean(docOwn || orgRefusal?.documentRefused)
+  const anaEffective = Boolean(anaOwn || orgRefusal?.analyticsRefused)
+
+  if (!docEffective && !anaEffective) {
+    return <span className="dash">—</span>
+  }
+
+  return (
+    <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }}>
+      {docEffective && (
+        <span
+          title={
+            docOwn
+              ? `문서 국외 이전 거부 · 설정 시각 ${dateTime(refusal?.documentRefusedAt)}`
+              : `문서 국외 이전 거부 · 기관 설정 적용 (${dateTime(orgRefusal?.documentRefusedAt)})`
+          }
+        >
+          <Badge tone="warn">{docOwn ? '문서 거부' : '문서 거부(기관)'}</Badge>
+        </span>
+      )}
+      {anaEffective && (
+        <span
+          title={
+            anaOwn
+              ? `통계 국외 이전 거부 · 설정 시각 ${dateTime(refusal?.analyticsRefusedAt)}`
+              : `통계 국외 이전 거부 · 기관 설정 적용 (${dateTime(orgRefusal?.analyticsRefusedAt)})`
+          }
+        >
+          <Badge tone="warn">{anaOwn ? '통계 거부' : '통계 거부(기관)'}</Badge>
+        </span>
+      )}
+    </span>
+  )
+}
 
 type Confirm = { title: string; message: string; confirmLabel: string; danger: boolean; run: () => void }
 
@@ -41,7 +92,11 @@ export function OrgAccountPage() {
       run: () =>
         accountAction.mutate(
           { type: 'reissuePassword', loginId },
-          { onSuccess: (result) => result && setIssued([result]) },
+          {
+            onSuccess: (result) => result && setIssued([result]),
+            onError: (error) =>
+              toast(error instanceof Error ? error.message : '비밀번호를 재발급하지 못했습니다.'),
+          },
         ),
     })
 
@@ -69,6 +124,7 @@ export function OrgAccountPage() {
                     <th>기관명</th>
                     <th>계정 ID</th>
                     <th>상태</th>
+                    <th>국외 이전</th>
                     <th>마지막 로그인</th>
                     <th className="table__num">이번 달 사용 크레딧</th>
                     <th>제어</th>
@@ -97,6 +153,12 @@ export function OrgAccountPage() {
                                 <small>
                                   {org.code} · {contractTypeLabel[org.contractType]}
                                 </small>
+                                {(org.overseasRefusal?.documentRefused ||
+                                  org.overseasRefusal?.analyticsRefused) && (
+                                  <div style={{ marginTop: 4 }}>
+                                    <OverseasBadges refusal={org.overseasRefusal} />
+                                  </div>
+                                )}
                               </td>
                             )}
                             <td>
@@ -128,6 +190,12 @@ export function OrgAccountPage() {
                               <Badge tone={account.status === 'ACTIVE' ? 'ok' : 'muted'}>
                                 {accountStatusLabel[account.status]}
                               </Badge>
+                            </td>
+                            <td>
+                              <OverseasBadges
+                                refusal={account.overseasRefusal}
+                                orgRefusal={org.overseasRefusal}
+                              />
                             </td>
                             <td className={account.lastLoginAt ? '' : 'dash'}>
                               {lastLogin(account.lastLoginAt)}
@@ -169,7 +237,15 @@ export function OrgAccountPage() {
                                           loginId: account.loginId,
                                           status: account.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE',
                                         },
-                                        { onSuccess: () => toast('계정 상태를 바꿨습니다.') },
+                                        {
+                                          onSuccess: () => toast('계정 상태를 바꿨습니다.'),
+                                          onError: (error) =>
+                                            toast(
+                                              error instanceof Error
+                                                ? error.message
+                                                : '계정 상태를 바꾸지 못했습니다.',
+                                            ),
+                                        },
                                       ),
                                   })
                                 }
@@ -188,7 +264,15 @@ export function OrgAccountPage() {
                                     run: () =>
                                       accountAction.mutate(
                                         { type: 'delete', loginId: account.loginId },
-                                        { onSuccess: () => toast('계정을 삭제했습니다.') },
+                                        {
+                                          onSuccess: () => toast('계정을 삭제했습니다.'),
+                                          onError: (error) =>
+                                            toast(
+                                              error instanceof Error
+                                                ? error.message
+                                                : '계정을 삭제하지 못했습니다.',
+                                            ),
+                                        },
                                       ),
                                   })
                                 }
@@ -217,6 +301,7 @@ export function OrgAccountPage() {
                           )}
                           <td>소계 · 계정 {org.subtotal.accountCount}</td>
                           <td className="dash">—</td>
+                          <td className="dash">—</td>
                           <td>
                             {lastLogin(org.subtotal.adminLastLoginAt)}{' '}
                             <span className="muted">(관리자)</span>
@@ -227,6 +312,94 @@ export function OrgAccountPage() {
                         </tr>
                       </Fragment>
                   ))}
+                  {data.personal && data.personal.accounts.length > 0 && (
+                    <Fragment key="personal">
+                      {data.personal.accounts.map((account, index) => (
+                        <tr key={account.loginId}>
+                          {index === 0 && (
+                            <td rowSpan={data.personal!.accounts.length + 1} className="table__org">
+                              <strong>개인 회원</strong>
+                              <small>무소속 계정</small>
+                            </td>
+                          )}
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn--link"
+                              onClick={() =>
+                                openWindow(
+                                  `/admin/accounts/${account.loginId}`,
+                                  `acc-${account.loginId}`,
+                                )
+                              }
+                            >
+                              {account.accountLabel ?? account.loginId}
+                            </button>
+                            {account.alias && (
+                              <small className="muted"> · {account.alias}</small>
+                            )}
+                          </td>
+                          <td>
+                            <Badge tone={account.status === 'ACTIVE' ? 'ok' : 'muted'}>
+                              {accountStatusLabel[account.status]}
+                            </Badge>
+                          </td>
+                          <td>
+                            <OverseasBadges refusal={account.overseasRefusal} />
+                          </td>
+                          <td className={account.lastLoginAt ? '' : 'dash'}>
+                            {lastLogin(account.lastLoginAt)}
+                          </td>
+                          <td className="table__num">{number(account.monthCredits)}</td>
+                          <td className="table__actions">
+                            <button
+                              type="button"
+                              className={`btn btn--sm ${account.status === 'INACTIVE' ? '' : 'btn--muted'}`}
+                              onClick={() =>
+                                ask({
+                                  title: account.status === 'INACTIVE' ? '잠금 해제' : '계정 잠금',
+                                  message:
+                                    account.status === 'INACTIVE'
+                                      ? `${account.accountLabel ?? account.loginId} 계정의 잠금을 풉니다.`
+                                      : `${account.accountLabel ?? account.loginId} 계정을 잠급니다. 누르는 즉시 로그인이 끊기고 진행 중이던 변환도 멈춥니다.`,
+                                  confirmLabel: account.status === 'INACTIVE' ? '잠금 해제' : '잠금',
+                                  danger: account.status !== 'INACTIVE',
+                                  run: () =>
+                                    accountAction.mutate(
+                                      {
+                                        type: 'status',
+                                        loginId: account.loginId,
+                                        status:
+                                          account.status === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE',
+                                      },
+                                      {
+                                        onSuccess: () => toast('계정 상태를 바꿨습니다.'),
+                                        onError: (error) =>
+                                          toast(
+                                            error instanceof Error
+                                              ? error.message
+                                              : '계정 상태를 바꾸지 못했습니다.',
+                                          ),
+                                      },
+                                    ),
+                                })
+                              }
+                            >
+                              {account.status === 'INACTIVE' ? '잠금 해제' : '잠금'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      <tr className="table__subtotal">
+                        <td>소계 · 계정 {data.personal.subtotal.accountCount}</td>
+                        <td className="dash">—</td>
+                        <td className="dash">—</td>
+                        <td className="dash">—</td>
+                        <td className="table__num">{number(data.personal.subtotal.monthCredits)}</td>
+                        <td />
+                      </tr>
+                    </Fragment>
+                  )}
                 </tbody>
               </table>
             </div>

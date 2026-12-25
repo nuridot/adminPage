@@ -303,7 +303,15 @@ export function OrgManagePage() {
                             onClick={() =>
                               accountAction.mutate(
                                 { type: 'lock', loginId: account.loginId, locked: false },
-                                { onSuccess: () => toast('잠금을 풀었습니다.') },
+                                {
+                                  onSuccess: () => toast('잠금을 풀었습니다.'),
+                                  onError: (error) =>
+                                    toast(
+                                      error instanceof Error
+                                        ? error.message
+                                        : '잠금을 풀지 못했습니다.',
+                                    ),
+                                },
                               )
                             }
                           >
@@ -387,7 +395,17 @@ export function OrgManagePage() {
                         <tr key={order.id}>
                           <td>{date(order.orderDate)}</td>
                           <td>{order.description}</td>
-                          <td className="table__num">{won(order.amountKrw)}</td>
+                          <td className="table__num">
+                            <div>
+                              {won(order.supplyAmountKrw ?? order.amountKrw)}{' '}
+                              <span className="muted">(부가세 별도)</span>
+                            </div>
+                            {order.vatAmountKrw !== undefined && (
+                              <small className="muted" style={{ display: 'block' }}>
+                                부가세 {won(order.vatAmountKrw)} · 합계 {won(order.amountKrw)}
+                              </small>
+                            )}
+                          </td>
                           <td>
                             <Badge tone={order.paidAt ? 'ok' : 'warn'}>
                               {order.paidAt ? '완납' : '미납'}
@@ -545,6 +563,8 @@ export function OrgManagePage() {
                     ? `계정을 잠갔습니다. 진행 중이던 변환 ${result.canceledJobs}건이 멈췄습니다.`
                     : '계정을 잠갔습니다.',
                 ),
+              onError: (error) =>
+                toast(error instanceof Error ? error.message : '계정을 잠그지 못했습니다.'),
             },
           )
         }

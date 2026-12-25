@@ -290,6 +290,8 @@
         "name": "Free",
         "monthlyCredit": 0,
         "priceKrw": 0,
+        "supplyAmountKrw": 0,
+        "vatAmountKrw": 0,
         "features": {},
         "active": true
       },
@@ -298,6 +300,8 @@
         "name": "Basic",
         "monthlyCredit": 100,
         "priceKrw": 18000,
+        "supplyAmountKrw": 16364,
+        "vatAmountKrw": 1636,
         "features": {},
         "active": true
       },
@@ -306,6 +310,8 @@
         "name": "Standard",
         "monthlyCredit": 300,
         "priceKrw": 50000,
+        "supplyAmountKrw": 45455,
+        "vatAmountKrw": 4545,
         "features": {},
         "active": true
       },
@@ -314,6 +320,8 @@
         "name": "Premium",
         "monthlyCredit": 2500,
         "priceKrw": 297000,
+        "supplyAmountKrw": 270000,
+        "vatAmountKrw": 27000,
         "features": {},
         "active": true
       }
@@ -2171,6 +2179,8 @@
       "orderDate": "2026-08-01",
       "description": "연간 계약 · 10,000 크레딧",
       "amountKrw": 2400000,
+      "supplyAmountKrw": 2181818,
+      "vatAmountKrw": 218182,
       "creditAmount": 10000,
       "paidAt": "2026-08-05",
       "invoiceStatus": "ISSUED",
@@ -2616,5 +2626,35 @@
         ]
       }
     ]
+  },
+  "/api/admin/purge-records": {
+    "items": [
+      {
+        "id": 12,
+        "targetType": "JOB",
+        "targetId": "job_261210143000_a1b2c3d4e5",
+        "ownerUserId": "3f1c2b7e-8a4d-4c1e-9b2a-5d6e7f8a9b0c",
+        "organizationId": "7a9b0c1d-2e3f-4a5b-8c6d-9e0f1a2b3c4d",
+        "organizationName": "가상 점자도서관",
+        "reason": "DELETE_REQUEST",
+        "method": "DB 행 삭제 · 칸 비우기 + 저장소 객체 삭제",
+        "requestedBy": "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9",
+        "requestedByLoginId": "webadmin01",
+        "requestedAt": "2026-12-10T05:30:00.123Z",
+        "dbPurgedAt": "2026-12-10T05:30:00.456Z",
+        "deletedRowCount": 48,
+        "s3Status": "DONE",
+        "s3DeletedObjects": 7,
+        "s3Attempts": 1,
+        "s3LastError": null,
+        "s3CheckedAt": "2026-12-10T05:30:01.002Z",
+        "status": "COMPLETED",
+        "completedAt": "2026-12-10T05:30:01.002Z"
+      }
+    ],
+    "page": 0,
+    "size": 50,
+    "totalElements": 1,
+    "totalPages": 1
   }
 }

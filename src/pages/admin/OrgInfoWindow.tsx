@@ -6,9 +6,11 @@ import {
   useAdminOrders,
   useCoupons,
   useDeleteOrg,
+  useExportOrgData,
   useIssueCoupon,
   useOrg,
   useOrgs,
+  useSetOrgOverseasTransfer,
   useUpdateOrder,
   useUpdateOrg,
 } from '@/api/queries'
@@ -21,6 +23,8 @@ import {
   CONTRACT_TYPES,
   contractTypeLabel,
   date,
+  dateTime,
+  downloadBlob,
   number,
   shortDate,
   usageRate,
@@ -53,6 +57,8 @@ export function OrgInfoWindow() {
   const coupons = useCoupons(orgId)
 
   const updateOrg = useUpdateOrg(orgId)
+  const setOverseas = useSetOrgOverseasTransfer(orgId)
+  const exportOrgData = useExportOrgData(orgId)
   const updateOrder = useUpdateOrder(orgId)
   const issueCoupon = useIssueCoupon(orgId)
   // 기관 제어는 목록(T1-6) 소계에서 이 창으로 옮겨 왔습니다.
@@ -103,16 +109,37 @@ export function OrgInfoWindow() {
     ?.accounts.find((account) => account.role === 'ROLE_ORG_ADMIN')
 
   const save = () => {
-    updateOrg.mutate(
-      {
-        name: form.name,
-        contractType: form.contractType,
-        contractStartedAt: form.contractStartedAt || undefined,
-        contractExpiresAt: form.contractExpiresAt || undefined,
-        creditAllocated: form.creditAllocated,
-      },
-      { onSuccess: () => toast('기관 정보를 저장했습니다.') },
-    )
+    const patch: UpdateOrgInput = {}
+    const trimmedName = (form.name ?? '').trim()
+    if (trimmedName && trimmedName !== data.name) {
+      patch.name = trimmedName
+    }
+    const baseContractType = (CONTRACT_TYPES as readonly string[]).includes(data.contractType)
+      ? (data.contractType as ContractType)
+      : 'FREE'
+    if (form.contractType && form.contractType !== baseContractType) {
+      patch.contractType = form.contractType
+    }
+    if ((form.contractStartedAt || '') !== (data.contractStartedAt ?? '')) {
+      patch.contractStartedAt = form.contractStartedAt || undefined
+    }
+    if ((form.contractExpiresAt || '') !== (data.contractExpiresAt ?? '')) {
+      patch.contractExpiresAt = form.contractExpiresAt || undefined
+    }
+    if (form.creditAllocated !== undefined && form.creditAllocated !== data.creditAllocated) {
+      patch.creditAllocated = form.creditAllocated
+    }
+
+    if (Object.keys(patch).length === 0) {
+      toast('바뀐 내용이 없습니다.')
+      return
+    }
+
+    updateOrg.mutate(patch, {
+      onSuccess: () => toast('기관 정보를 저장했습니다.'),
+      onError: (error) =>
+        toast(error instanceof Error ? error.message : '기관 정보를 저장하지 못했습니다.'),
+    })
   }
 
   const downloadReceipt = async (orderId: string) => {
@@ -120,9 +147,48 @@ export function OrgInfoWindow() {
       // presigned URL 은 15분짜리라 누를 때마다 새로 받습니다.
       const receipt = await api.admin.getOrderReceipt(orderId)
       window.open(receipt.url, '_blank', 'noopener')
-    } catch {
-      toast('증빙을 받지 못했습니다.')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '증빙을 받지 못했습니다.')
     }
+  }
+
+  const downloadQuote = async (orderId: string) => {
+    try {
+      const quote = await api.admin.getOrderQuote(orderId)
+      window.open(quote.url, '_blank', 'noopener')
+    } catch (error) {
+      toast(error instanceof Error ? error.message : '견적서를 받지 못했습니다.')
+    }
+  }
+
+  const handleExportZip = () => {
+    exportOrgData.mutate(undefined, {
+      onSuccess: ({ blob, fileName }) => {
+        const today = new Date().toISOString().slice(0, 10)
+        downloadBlob(blob, fileName ?? `nuridot-${data.code || orgId}-${today}.zip`)
+        toast('기관 데이터(ZIP)를 내려받았습니다.')
+      },
+      onError: (error) =>
+        toast(error instanceof Error ? error.message : '기관 데이터를 내려받지 못했습니다.'),
+    })
+  }
+
+  const refusal = data.overseasRefusal ?? {
+    documentRefused: false,
+    documentRefusedAt: null,
+    analyticsRefused: false,
+    analyticsRefusedAt: null,
+  }
+
+  const toggleOverseas = (field: 'documentRefused' | 'analyticsRefused', next: boolean) => {
+    setOverseas.mutate(
+      { [field]: next },
+      {
+        onSuccess: () => toast('국외 이전 거부 설정을 저장했습니다.'),
+        onError: (error) =>
+          toast(error instanceof Error ? error.message : '국외 이전 거부 설정을 저장하지 못했습니다.'),
+      },
+    )
   }
 
   return (
@@ -133,13 +199,27 @@ export function OrgInfoWindow() {
           <button
             type="button"
             className="btn"
+            disabled={exportOrgData.isPending}
+            onClick={handleExportZip}
+          >
+            {exportOrgData.isPending ? '내려받는 중…' : '기관 데이터 반환(ZIP)'}
+          </button>
+          <button
+            type="button"
+            className="btn"
             disabled={!orgAdmin}
             title={orgAdmin ? undefined : '기관 관리자 계정이 없습니다.'}
             onClick={() =>
               orgAdmin &&
               accountAction.mutate(
                 { type: 'reissuePassword', loginId: orgAdmin.loginId },
-                { onSuccess: (result) => result && setIssued(result) },
+                {
+                  onSuccess: (result) => result && setIssued(result),
+                  onError: (error) =>
+                    toast(
+                      error instanceof Error ? error.message : '비밀번호를 재발급하지 못했습니다.',
+                    ),
+                },
               )
             }
           >
@@ -230,19 +310,86 @@ export function OrgInfoWindow() {
         </p>
         <div className="field">
           <span className="field__label">할당</span>
-          {/* 기존 관문 배정량. 주문 지급은 원장 화면에서 처리합니다. */}
-          <input
-            className="input"
-            type="number"
-            min={0}
-            value={form.creditAllocated ?? 0}
-            onChange={(event) => setForm({ ...form, creditAllocated: Number(event.target.value) })}
-          />
+          <div>
+            {/* 기존 관문 배정량. 주문 지급은 원장 화면에서 처리합니다. */}
+            <input
+              className="input"
+              type="number"
+              min={0}
+              value={form.creditAllocated ?? 0}
+              onChange={(event) =>
+                setForm({ ...form, creditAllocated: Number(event.target.value) })
+              }
+            />
+            <p className="card__note" style={{ marginTop: 4 }}>
+              계약분 조정 전용 — 구매분은 주문 지급으로
+            </p>
+          </div>
         </div>
         <Meter used={data.creditUsed} total={data.creditAllocated} rate={rate} />
         <p className="card__note">
           남은 크레딧 <strong className="num">{number(data.creditRemaining)}</strong>
           {data.creditRemaining < 0 && ' · 할당을 넘겨 쓰고 있습니다'}
+        </p>
+      </Card>
+
+      <Card title="국외 이전 거부 설정">
+        <div className="form">
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              cursor: 'pointer',
+            }}
+          >
+            <span>
+              <strong>문서 국외 이전 거부</strong>
+              <small className="muted" style={{ display: 'block' }}>
+                {refusal.documentRefused
+                  ? `거부 설정됨 · ${dateTime(refusal.documentRefusedAt)}`
+                  : '미설정'}
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="문서 국외 이전 거부"
+              checked={refusal.documentRefused}
+              disabled={setOverseas.isPending}
+              onChange={(e) => toggleOverseas('documentRefused', e.target.checked)}
+            />
+          </label>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              cursor: 'pointer',
+            }}
+          >
+            <span>
+              <strong>통계 국외 이전 거부</strong>
+              <small className="muted" style={{ display: 'block' }}>
+                {refusal.analyticsRefused
+                  ? `거부 설정됨 · ${dateTime(refusal.analyticsRefusedAt)}`
+                  : '미설정'}
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="통계 국외 이전 거부"
+              checked={refusal.analyticsRefused}
+              disabled={setOverseas.isPending}
+              onChange={(e) => toggleOverseas('analyticsRefused', e.target.checked)}
+            />
+          </label>
+        </div>
+        <p className="card__note">
+          기관에서 거부를 켜면 소속 계정 전체에 즉시 적용됩니다(계정 개별 설정과 OR 합산).
         </p>
       </Card>
 
@@ -274,7 +421,17 @@ export function OrgInfoWindow() {
                     <tr key={order.id}>
                       <td>{shortDate(order.orderDate)}</td>
                       <td>{order.description}</td>
-                      <td className="table__num">{won(order.amountKrw)}</td>
+                      <td className="table__num">
+                        <div>
+                          {won(order.supplyAmountKrw ?? order.amountKrw)}{' '}
+                          <span className="muted">(부가세 별도)</span>
+                        </div>
+                        {order.vatAmountKrw !== undefined && (
+                          <small className="muted" style={{ display: 'block' }}>
+                            부가세 {won(order.vatAmountKrw)} · 합계 {won(order.amountKrw)}
+                          </small>
+                        )}
+                      </td>
                       <td>
                         {order.paidAt ? (
                           <Badge tone="ok">{shortDate(order.paidAt)}</Badge>
@@ -286,6 +443,15 @@ export function OrgInfoWindow() {
                         {order.invoiceStatus === 'ISSUED' ? '발행 완료' : '발행 대기'}
                       </td>
                       <td className="table__actions">
+                        {order.quoteFileName && (
+                          <button
+                            type="button"
+                            className="btn btn--sm"
+                            onClick={() => downloadQuote(order.id)}
+                          >
+                            견적서
+                          </button>
+                        )}
                         {order.receiptFileName && (
                           <button
                             type="button"
@@ -410,6 +576,8 @@ export function OrgInfoWindow() {
               toast('기관을 삭제했습니다.')
               window.close()
             },
+            onError: (error) =>
+              toast(error instanceof Error ? error.message : '기관을 삭제하지 못했습니다.'),
           })
         }
         onClose={() => setDeleteOpen(false)}

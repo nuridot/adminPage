@@ -403,3 +403,108 @@ export function downloadBlob(blob: Blob, fileName: string) {
   anchor.remove()
   URL.revokeObjectURL(url)
 }
+
+/* ─────────────── 파기(삭제) · 감사 이력 라벨 ─────────────── */
+
+export const purgeReasonLabel: Record<string, string> = {
+  DELETE_REQUEST: '삭제 요청',
+  ADMIN: '운영 판단',
+  WITHDRAWAL: '탈퇴',
+  CONTRACT_END: '계약 종료',
+  RETENTION: '보유 기간 끝남',
+}
+
+export const purgeS3StatusLabel: Record<string, string> = {
+  PENDING: '처리 중',
+  DONE: '완료',
+  DEFERRED_SHARED: '사본이 사용 중',
+  FAILED: '실패',
+}
+
+export function purgeS3StatusTone(status: string): 'warn' | 'ok' | 'info' | 'danger' | 'muted' {
+  switch (status) {
+    case 'PENDING':
+      return 'warn'
+    case 'DONE':
+      return 'ok'
+    case 'DEFERRED_SHARED':
+      return 'info'
+    case 'FAILED':
+      return 'danger'
+    default:
+      return 'muted'
+  }
+}
+
+export const purgeTargetTypeLabel: Record<string, string> = {
+  JOB: '작업',
+  INQUIRY: '문의',
+  JOB_CLIENT_INFO: '작업 접속 정보',
+  BOARD_POST: '게시판 글',
+  USER_CONSENT: '동의 기록',
+  MAIL_THREAD: '공식 메일',
+  MAIL_OUTBOUND: '발신 메일',
+}
+
+export const auditCategoryLabel: Record<string, string> = {
+  WRITE: '쓰기',
+  VIEW: '열람',
+  LOGIN: '로그인',
+  ORG_ADMIN: '기관 관리자',
+  ALL: '전체',
+}
+
+export const auditActionLabel: Record<string, string> = {
+  // 열람 (VIEW)
+  JOB_VIEW: '작업 상세',
+  JOB_PAGE_VIEW: '쪽 미리보기',
+  INQUIRY_VIEW: '문의 상세',
+  ACCOUNT_LIST_VIEW: '기관 및 계정 목록',
+  ORG_VIEW: '기관 상세',
+  ORDER_RECEIPT_DOWNLOAD: '증빙 내려받기',
+  ORDER_QUOTE_DOWNLOAD: '견적서 내려받기',
+  OFFICIAL_MAIL_THREAD_VIEW: '공식 메일 열람',
+  OFFICIAL_MAIL_ATTACHMENT_DOWNLOAD: '공식 메일 첨부 내려받기',
+  SALES_OPPORTUNITY_VIEW: '영업 기회 상세',
+  SALES_QUOTE_FILE_DOWNLOAD: '영업 견적서 내려받기',
+  CONTRACT_SIGNED_FILE_DOWNLOAD: '서명 계약서 내려받기',
+  BILLING_DOCUMENT_DOWNLOAD: '발행 문서 내려받기',
+  TAX_INVOICE_FILE_DOWNLOAD: '세금계산서 내려받기',
+  ORG_DATA_EXPORT: '기관 데이터 반환',
+  // 로그인 (LOGIN)
+  ADMIN_LOGIN: '로그인',
+  ADMIN_LOGIN_PASSWORD_OK: '비밀번호 통과(2단계 대기)',
+  ADMIN_LOGIN_FAILED: '로그인 실패',
+  MFA_ENROLL: '2단계 인증 등록',
+  MFA_RECOVERY_LOGIN: '복구 코드 로그인',
+  // 기관 관리자 (ORG_ADMIN)
+  ORG_ADMIN_ACCOUNT_UPDATE: '계정 저장',
+  ORG_ADMIN_ACCOUNT_ALIAS: '이름 변경',
+  ORG_ADMIN_ACCOUNT_LOCK: '잠금',
+  ORG_ADMIN_ACCOUNT_UNLOCK: '잠금 해제',
+  // 주요 쓰기 (WRITE)
+  ACCOUNT_ISSUE: '계정 발급',
+  ACCOUNT_LOCK: '계정 잠금',
+  ACCOUNT_UNLOCK: '계정 잠금 해제',
+  ACCOUNT_STATUS: '계정 상태 변경',
+  ACCOUNT_ROLE_CHANGE: '계정 권한 변경',
+  ACCOUNT_PASSWORD_REISSUE: '비밀번호 재발급',
+  ACCOUNT_DELETE: '계정 삭제',
+  ORG_CREATE: '기관 발급',
+  ORG_UPDATE: '기관 수정',
+  ORG_DELETE: '기관 삭제',
+  ORG_OVERSEAS_REFUSAL: '기관 국외 이전 거부 설정',
+  ACCOUNT_OVERSEAS_REFUSAL: '계정 국외 이전 거부 설정',
+  JOB_PURGE: '작업 삭제(파기)',
+  CREDIT_ADJUST: '크레딧 조정',
+  COUPON_ISSUE: '쿠폰 발급',
+  NOTICE_CREATE: '공지 등록',
+  NOTICE_UPDATE: '공지 수정',
+  NOTICE_PIN: '공지 고정',
+  NOTICE_DELETE: '공지 삭제',
+  INQUIRY_STATUS: '문의 상태 변경',
+  ORDER_CREATE: '주문 등록',
+  ORDER_UPDATE: '주문 수정',
+  ORDER_RECEIPT_UPLOAD: '증빙 업로드',
+  ORDER_QUOTE_UPLOAD: '견적서 업로드',
+}

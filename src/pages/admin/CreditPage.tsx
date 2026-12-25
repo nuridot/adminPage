@@ -34,7 +34,6 @@ export function CreditPage() {
   const plans = useQuery({
     queryKey: ['backoffice', 'credit-plans'],
     queryFn: () => backoffice.get<Json>('/api/admin/credit/plans'),
-    enabled: !!userId,
   })
   const activePlans = rowsOf(plans.data).filter((p) => p.active === true)
   const subscription = useQuery({
@@ -99,6 +98,9 @@ export function CreditPage() {
           onClick={() => setTab('reconciliation')}
         >
           대사
+        </button>
+        <button className={tab === 'plans' ? 'active' : ''} onClick={() => setTab('plans')}>
+          개인 요금제
         </button>
       </div>
       {tab === 'wallets' ? (
@@ -264,7 +266,7 @@ export function CreditPage() {
                                   maxLength: 300,
                                 },
                               ],
-                              hint: `대상: ${textOf(selected.organizationName ?? selected.loginId)}. 양수는 증가, 음수는 감소입니다.`,
+                              hint: `대상: ${textOf(selected.organizationName ?? selected.loginId)}. 양수는 증가, 음수는 감소입니다(계약분 조정 전용 — 구매분은 주문 지급으로).`,
                             },
                           ),
                         )
@@ -355,6 +357,45 @@ export function CreditPage() {
             </>
           )}
         </>
+      ) : tab === 'plans' ? (
+        <Query state={plans}>
+          {(pData) => (
+            <Panel
+              title="개인 회원 요금제 금액"
+              note="요금제는 개인 회원용이며 표시 금액이 실제 결제 금액(부가세 포함)입니다."
+            >
+              <div className="bo-table-wrap">
+                <table className="bo-table">
+                  <thead>
+                    <tr>
+                      <th>코드</th>
+                      <th>요금제</th>
+                      <th>월 지급 크레딧</th>
+                      <th>결제 금액</th>
+                      <th>상태</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rowsOf(pData).map((p) => (
+                      <tr key={String(p.code)}>
+                        <td>{textOf(p.code)}</td>
+                        <td>{textOf(p.name)}</td>
+                        <td>{number(p.monthlyCredit as number)}</td>
+                        <td>
+                          {number(p.priceKrw as number)}원{' '}
+                          <span className="bo-muted">(부가세 포함)</span>
+                        </td>
+                        <td>
+                          <span className="bo-badge">{p.active ? '사용 중' : '비활성'}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
+        </Query>
       ) : (
         <Query state={reconciliation}>
           {(r) => (
@@ -417,7 +458,7 @@ export function CreditPage() {
                             optionLabels: Object.fromEntries(
                               activePlans.map((p) => [
                                 String(p.code),
-                                String(p.name) + ' · 월 ' + String(p.monthlyCredit) + ' 크레딧',
+                                `${String(p.name)} · 월 ${number(p.monthlyCredit as number)} 크레딧 · ${number(p.priceKrw as number)}원 (부가세 포함)`,
                               ]),
                             ),
                           },

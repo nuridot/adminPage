@@ -181,12 +181,74 @@ async function request<T>(method: string, path: string, options: Options = {}): 
   }
 }
 
+function parseFileName(disposition: string | null): string | null {
+  if (!disposition) return null
+  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].replace(/^"|"$/g, ''))
+    } catch {
+      return utf8Match[1].replace(/^"|"$/g, '')
+    }
+  }
+  const plainMatch = /filename="?([^";]+)"?/i.exec(disposition)
+  return plainMatch?.[1]?.trim() || null
+}
+
+async function requestBlob(
+  path: string,
+  query?: Query,
+): Promise<{ blob: Blob; fileName: string | null }> {
+  const options: Options = { query }
+  const token = getStoredSession()?.accessToken ?? null
+  let response = await send('GET', path, options, token)
+
+  if (response.status === 401 && path !== '/api/admin/auth/reauth') {
+    const currentToken = getStoredSession()?.accessToken
+    const renewed =
+      currentToken && currentToken !== token ? currentToken : await refreshAccessToken()
+    if (!renewed) {
+      throw new ApiError(401, 'COMMON4001', '로그인이 필요합니다.')
+    }
+    response = await send('GET', path, options, renewed)
+  }
+
+  const readOrThrow = async (res: Response) => {
+    if (!res.ok) {
+      await unwrap<never>(res)
+      throw new ApiError(res.status, null, `${res.status} ${res.statusText}`)
+    }
+    return {
+      blob: await res.blob(),
+      fileName: parseFileName(res.headers.get('content-disposition')),
+    }
+  }
+
+  try {
+    return await readOrThrow(response)
+  } catch (error) {
+    if (error instanceof ApiError && (error.code === 'AUTH4007' || error.status === 401)) {
+      setStoredSession(null)
+      onUnauthorized?.()
+    }
+    if (error instanceof ApiError && error.code === 'AUTH4013' && onReauthenticate) {
+      reauthenticating ??= onReauthenticate().finally(() => {
+        reauthenticating = null
+      })
+      await reauthenticating
+      return readOrThrow(await send('GET', path, options, getStoredSession()?.accessToken ?? null))
+    }
+    throw error
+  }
+}
+
 export const http = {
   request,
+  blob: requestBlob,
   get: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
   post: <T>(path: string, body?: unknown, options?: Omit<Options, 'body'>) =>
     request<T>('POST', path, { ...options, body }),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, { body }),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
-  delete: <T>(path: string) => request<T>('DELETE', path),
+  delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, { body }),
 }
